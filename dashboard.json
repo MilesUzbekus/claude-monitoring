@@ -1,0 +1,99 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "time": { "from": "now-7d", "to": "now" },
+  "timezone": "browser",
+  "title": "Claude Code — использование сотрудниками",
+  "uid": "claude-usage",
+  "schemaVersion": 39,
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "mode", "label": "Режим", "type": "custom",
+        "query": "Все : .*,Claude Code : code,Cowork : cowork",
+        "current": { "text": "Все", "value": ".*" },
+        "includeAll": false,
+        "options": [
+          { "text": "Все", "value": ".*", "selected": true },
+          { "text": "Claude Code", "value": "code", "selected": false },
+          { "text": "Cowork", "value": "cowork", "selected": false }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat", "title": "Активных сотрудников", "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "fieldConfig": { "defaults": { "color": { "mode": "fixed", "fixedColor": "green" } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "text": { "valueSize": 30, "titleSize": 14 }, "colorMode": "value", "graphMode": "none" },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "count(count by(employee)(sum_over_time(claude_local_active_minutes{mode=~\"$mode\"}[$__range])))", "instant": true } ]
+    },
+    {
+      "type": "stat", "title": "Запросов к ИИ за период", "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "text": { "valueSize": 30, "titleSize": 14 }, "colorMode": "none", "graphMode": "area" },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum(sum_over_time(claude_local_messages{role=\"user\",mode=~\"$mode\"}[$__range]))", "instant": true } ]
+    },
+    {
+      "type": "stat", "title": "Токенов за период", "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "text": { "valueSize": 30, "titleSize": 14 }, "colorMode": "none", "graphMode": "area" },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum(sum_over_time(claude_local_tokens{mode=~\"$mode\"}[$__range]))", "instant": true } ]
+    },
+    {
+      "type": "table", "title": "По сотрудникам", "gridPos": { "h": 9, "w": 24, "x": 0, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "max by(employee)(last_over_time(claude_local_last_activity{mode=~\"$mode\"}[$__range]))*1000", "instant": true, "format": "table" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum_over_time((sum by(employee)(sum_over_time(claude_local_active_minutes{mode=~\"$mode\"}[1d])) > bool 0)[$__range:1d])", "instant": true, "format": "table" },
+        { "refId": "C", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(sum_over_time(claude_local_active_minutes{mode=~\"$mode\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "D", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(sum_over_time(claude_local_messages{role=\"user\",mode=~\"$mode\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "E", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(sum_over_time(claude_local_tokens{mode=~\"$mode\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "F", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(sum_over_time(claude_local_active_minutes{mode=~\"$mode\"}[$__range])) / sum_over_time((sum by(employee)(sum_over_time(claude_local_active_minutes{mode=~\"$mode\"}[1d])) > bool 0)[$__range:1d])", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "joinByField", "options": { "byField": "employee", "mode": "outer" } },
+        { "id": "organize", "options": {
+          "excludeByName": { "Time 1": true, "Time 2": true, "Time 3": true, "Time 4": true, "Time 5": true, "Time 6": true },
+          "renameByName": {
+            "employee": "Сотрудник",
+            "Value #A": "Последняя активность",
+            "Value #B": "Активных дней",
+            "Value #C": "Активное время",
+            "Value #D": "Запросов",
+            "Value #E": "Токенов",
+            "Value #F": "Ср. время/день"
+          },
+          "indexByName": { "employee": 0, "Value #A": 1, "Value #B": 2, "Value #C": 3, "Value #F": 4, "Value #D": 5, "Value #E": 6 }
+        } }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Последняя активность" }, "properties": [ { "id": "unit", "value": "dateTimeFromNow" } ] },
+          { "matcher": { "id": "byName", "options": "Активное время" }, "properties": [ { "id": "unit", "value": "m" }, { "id": "decimals", "value": 0 } ] },
+          { "matcher": { "id": "byName", "options": "Активных дней" }, "properties": [ { "id": "decimals", "value": 0 } ] },
+          { "matcher": { "id": "byName", "options": "Ср. время/день" }, "properties": [ { "id": "unit", "value": "m" }, { "id": "decimals", "value": 0 } ] },
+          { "matcher": { "id": "byName", "options": "Токенов" }, "properties": [ { "id": "unit", "value": "short" } ] }
+        ]
+      },
+      "options": { "sortBy": [ { "displayName": "Токенов", "desc": true } ] }
+    },
+    {
+      "type": "timeseries", "title": "Токены по часам (по сотрудникам)", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(claude_local_tokens{mode=~\"$mode\"})", "legendFormat": "{{employee}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Активное время по часам, мин (по сотрудникам)", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "vmetrics" },
+      "fieldConfig": { "defaults": { "unit": "m", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } } },
+      "targets": [ { "refId": "A", "datasource": { "type": "prometheus", "uid": "vmetrics" }, "expr": "sum by(employee)(claude_local_active_minutes{mode=~\"$mode\"})", "legendFormat": "{{employee}}" } ]
+    }
+  ]
+}
